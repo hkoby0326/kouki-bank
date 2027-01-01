@@ -802,7 +802,7 @@ function practiceTrade(board,id,side,expected){
  book.cash-=p*side;
  if(side===1)lots.push(p);else lots.shift();
  book.positions[id]=lots;
- book.log.unshift({id,side,p,day:date(id)});
+ book.log.unshift({id,side,p,day:date(id),time:Date.now()});
  book.log.length=Math.min(50,book.log.length);
  (S.practice??={})[board]=book;save();render();
 }
@@ -817,29 +817,37 @@ function miniChart(v){
  const lo=Math.min(...v),span=Math.max(...v)-lo;
  return `<svg viewBox="0 0 300 55" style="width:100%;display:block" role="img" aria-label="左から右へ株価の変化"><polyline points="${v.map((x,i)=>[3+i*294/(v.length-1),span?51-47*(x-lo)/span:27].join(",")).join(" ")}" fill="none" stroke="#187873" stroke-width="3" stroke-linejoin="round"/></svg>`;
 }
-function renderPractice(board){
- const {us,names,book,series,date,money}=labState(board);
- let total=book.cash;
- const cards=Object.entries(names).map(([id,name])=>{
+function renderPractice(){
+ const labs={jp:labState("jp"),us:labState("us")};
+ const totals={jp:labs.jp.book.cash,us:labs.us.book.cash};
+ const firms=Object.entries({...companies,...japan});
+ const label=name=>name.slice(name.indexOf(" ")+1);
+ const cards=firms.sort((a,b)=>label(a[1]).localeCompare(label(b[1]),"ja")).map(([id,name])=>{
+   const board=Object.hasOwn(japan,id)?"jp":"us";
+   const {book,series,date,money}=labs[board];
    const values=series(id),p=values.at(-1),lots=book.positions[id]||[];
    if(!Number.isSafeInteger(p)||p<=0)return `<div class="card"><b>${name}</b><p class="small">終値はまだ登録されていません。</p></div>`;
-   total+=lots.length*p;
+   totals[board]+=lots.length*p;
    const gain=lots.length*p-lots.reduce((a,b)=>a+b,0);
    return `<div class="card"><h2>${name}</h2><b>${money(p)}</b> <span class="small">${marketDate(date(id))} ・ ${id}</span>
    ${miniChart(values)}
    <p>もっている株 ${lots.length}株　損益 ${money(gain)}</p>
    <div class="row">${[1,-1].map(side=>`<button class="grow ${side===1?"green":"ghost"}" ${(side===1?book.cash<p:!lots.length)?'disabled style="opacity:.45"':""} onclick="practiceTrade('${board}','${id}',${side},${p})">${side===1?"1株買う":"1株売る"}</button>`).join("")}</div></div>`;
- }).join("");
- return `<h2 style="margin:26px 0 12px">${us?"🇺🇸 米国株・過去の株価":"🇯🇵 日本株・終値"}</h2>
- <div class="card centered"><b>${us?date()+" の米国株":"日本株・親が入力した終値"}</b>
- <div class="big-amount">${money(total)}</div>
- <div>現金 ${money(book.cash)}　最初から ${money(total-(us?100000:1000000))}</div>
- <p class="small">練習用のお金だよ。おこづかいは変わりません。配当・手数料・株式分割の処理はありません。</p>
- ${us?(book.month<62?'<button class="primary" onclick="nextMonth()">次の月へ →</button>':'最後の月だよ。どの会社がどう変わったかな？'):'<div class="small">自動更新なし。会社ごとに日付を確認しよう。</div>'}</div>
- ${cards}<div class="card"><h2>売買の記録（最新50件）</h2>${book.log.map(x=>`<p class="small">${marketDate(x.day)} ${names[x.id]} ${x.side===1?"買":"売"} 1株 ${money(x.p)}</p>`).join("")||"まだ記録がないよ"}</div>
- ${us?'<p class="small">2005年1月〜2010年3月の月次データ。出典 <a href="https://github.com/vega/vega-datasets/blob/main/data/stocks.csv" target="_blank" rel="noopener">Vega Datasets</a></p>':""}`;
-}
 
+ }).join("");
+ const summary=Object.entries(labs).map(([k,{book,money,us}])=>
+   `<p><b>${money(totals[k])}</b>　現金 ${money(book.cash)}<br><span class="small">最初から ${money(totals[k]-(us?100000:1000000))}</span></p>`).join("");
+ const logs=Object.values(labs).flatMap(({book,names,money})=>book.log.map(x=>({
+   time:x.time||0,html:`<p class="small">${marketDate(x.day)} ${names[x.id]} ${x.side===1?"買":"売"} 1株 ${money(x.p)}</p>`
+ }))).sort((a,b)=>b.time-a.time);
+ return `<h2 style="margin:26px 0 12px">🌏 実在する会社で練習</h2>
+ <div class="card centered"><b>株と現金の合計</b>${summary}
+ <p class="small">練習用のお金だよ。おこづかいは変わりません。配当・手数料・株式分割の処理はありません。</p>
+ <p class="small">円の株は親が入力した終値。ドルの株は ${labs.us.date()} の過去の株価だよ。</p>
+ ${labs.us.book.month<62?'<button class="primary" onclick="nextMonth()">ドルの株を次の月へ →</button>':'最後の月だよ。'}</div>
+ ${cards}<div class="card"><h2>売買の記録</h2>${logs.map(x=>x.html).join("")||"まだ記録がないよ"}</div>
+ <p class="small">ドルの株は2005年1月〜2010年3月の月次データ。出典 <a href="https://github.com/vega/vega-datasets/blob/main/data/stocks.csv" target="_blank" rel="noopener">Vega Datasets</a></p>`;
+}
 function renderStock(){
   
   if(DETAIL){renderStockDetail(DETAIL);return;}
@@ -879,8 +887,7 @@ function renderStock(){
   }).join("")}
   ${S.tsumitate.on?`<div class="hint">🔁 つみたて中: まいしゅう月よう日に ${STOCKS.find(x=>x.id===S.tsumitate.stock).name} を ${S.tsumitate.shares}かぶ かうよ</div>`:""}
   <div class="hint">⚠️ かぶは 上がることも 下がることも あるよ。かうとき・うるときに <b>てすうりょう1%</b> が かかるから、なんども うりかい すると そんを するよ。</div>
-  ${renderPractice("us")}
-  ${renderPractice("jp")}`;
+  ${renderPractice()}`;
 }
 function renderPie(){
   const t=dayIndex(todayStr());
