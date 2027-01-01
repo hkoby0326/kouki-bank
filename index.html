@@ -354,6 +354,8 @@ function defaultState(){
 }
 /* v1データを壊さず新フィールドだけ補う（v1.5） */
 function migrate(){
+  // Older clients expect this field even after scheduled purchases were retired.
+  if(S.tsumitate)S.tsumitate.on=false;
   if(!S||typeof S!=="object")return;
   if(!S.quiz||typeof S.quiz!=="object")S.quiz={box:{},days:{},log:[]};
   if(!S.quiz.box)S.quiz.box={}; if(!S.quiz.days)S.quiz.days={}; if(!Array.isArray(S.quiz.log))S.quiz.log=[];
@@ -389,17 +391,6 @@ function processDays(){
       if(S.savings>0 && S.weeklyRatePct>0){
         const it = Math.floor(S.savings*S.weeklyRatePct/100);
         if(it>0){S.savings+=it;S.totalInterest+=it;addTx(ds,"interest","✨","ちょきんの りし",it);}
-      }
-      if(S.tsumitate.on){
-        const st=STOCKS.find(x=>x.id===S.tsumitate.stock);
-        const p=priceOf(st.id,i), n=S.tsumitate.shares;
-        const cost=p*n, fee=Math.max(1,Math.ceil(cost*FEE_RATE));
-        if(S.wallet>=cost+fee){
-          S.wallet-=(cost+fee);
-          const h=S.holdings[st.id]||{shares:0,cost:0};
-          h.shares+=n; h.cost+=cost+fee; S.holdings[st.id]=h;
-          addTx(ds,"buy",st.emoji,"つみたて "+st.name+" "+n+"かぶ (てすうりょう"+yen(fee)+")",-(cost+fee));
-        }
       }
     }
     if(i>0 && i%DIV_CYCLE===0){
@@ -885,7 +876,6 @@ function renderStock(){
       </div>
     </div>`;
   }).join("")}
-  ${S.tsumitate.on?`<div class="hint">🔁 つみたて中: まいしゅう月よう日に ${STOCKS.find(x=>x.id===S.tsumitate.stock).name} を ${S.tsumitate.shares}かぶ かうよ</div>`:""}
   <div class="hint">⚠️ かぶは 上がることも 下がることも あるよ。かうとき・うるときに <b>てすうりょう1%</b> が かかるから、なんども うりかい すると そんを するよ。</div>
   ${renderPractice()}`;
 }
@@ -926,7 +916,6 @@ function renderStockDetail(id){
   const pad=(mx-mn)*0.1||1;mn-=pad;mx+=pad;
   const W=520,H=140;
   const poly=pts.map((v,i)=>`${(i/(pts.length-1))*W},${H-((v-mn)/(mx-mn))*H}`).join(" ");
-  const isTsumi=S.tsumitate.on&&S.tsumitate.stock===id;
   app.innerHTML=`
   <button class="ghost" onclick="DETAIL=null;render();">← もどる</button>
   <h1 style="margin-top:10px;">${st.emoji} ${st.name}</h1>
@@ -957,15 +946,8 @@ function renderStockDetail(id){
     <button class="green grow" onclick="openTrade('${id}','buy')">かう</button>
     <button class="red grow" onclick="openTrade('${id}','sell')" ${h.shares>0?"":"disabled"}>うる</button>
   </div>
-  <div class="hint" style="margin-top:12px;">🔁 <b>つみたて</b>: まいしゅう月よう日に じどうで このかぶを かうよ。すこしずつ ながく かうのが つよいんだ。
-    <div style="margin-top:8px;"><button class="${isTsumi?'red':'primary'}" onclick="toggleTsumi('${id}')">${isTsumi?"つみたてを やめる":"この かぶを つみたてる(週1かぶ)"}</button></div>
-  </div>`;
+  `;
 }
-window.toggleTsumi=function(id){
-  if(S.tsumitate.on&&S.tsumitate.stock===id){S.tsumitate.on=false;}
-  else{S.tsumitate={on:true,stock:id,shares:1};}
-  save();render();
-};
 window.openTrade=function(id,mode){
   const st=STOCKS.find(x=>x.id===id);
   const t=dayIndex(todayStr()); const p=priceOf(id,t);
