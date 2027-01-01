@@ -310,6 +310,7 @@ function initSync(){
           if(remote){
             visits=recentVisits(remote.accessHistory);
             delete remote.accessHistory;
+            delete remote.recoveryId;
             refreshVisits();
           }
           if(remote && remote.wallet!==undefined){
@@ -368,7 +369,7 @@ function load(){
 function save(){
   S.updatedAt=Date.now();
   localStorage.setItem(LS_KEY, JSON.stringify(S));
-  if(fbDoc){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{fbDoc.set(JSON.parse(JSON.stringify(S)),{mergeFields:Object.keys(S).filter(k=>k!=="accessHistory")}).then(()=>{syncStatus="同期OK ☁️";}).catch(()=>{syncStatus="オフライン(端末内保存)";});},600);}
+  if(fbDoc){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{fbDoc.set(JSON.parse(JSON.stringify(S)),{mergeFields:Object.keys(S).filter(k=>k!=="accessHistory"&&k!=="recoveryId")}).then(()=>{syncStatus="同期OK ☁️";}).catch(()=>{syncStatus="オフライン(端末内保存)";});},600);}
 }
 function addTx(date,type,ico,memo,amt){S.tx.unshift({id:S.nextId++,date,type,ico,memo,amt,cancelled:false});if(S.tx.length>400)S.tx.length=400;}
 
@@ -904,6 +905,93 @@ window.doTrade=function(id,mode){
 };
 
 /* ---------- 親UI ---------- */
+// Keep email authentication separate from anonymous family sync.
+let mailAuth;
+function recoveryAuth(){
+  if(!mailAuth){
+    mailAuth=firebase.initializeApp(FB_CONFIG,"pin-recovery").auth();
+    mailAuth.languageCode="ja";
+  }
+  return mailAuth;
+}
+async function addressId(email){
+  const data=new TextEncoder().encode(familyCode()+"|"+email.trim().toLowerCase());
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),n=>n.toString(16).padStart(2,"0")).join("");
+}
+function mailDialog(register){
+  if(register&&!PARENT)return;
+  openModal(`<h2>${register?"再設定メールの登録・変更":"PINを忘れたとき"}</h2>
+    <p class="small">${register?"保護者のメールアドレスを入力してください。登録の完了には現在のPINが必要です。":"登録済みのメールアドレスを入力してください。未登録の場合は保護者がFirebaseで現在のPINを確認してください。"}</p>
+    <form id="mailForm"><input required type="email" autocomplete="email" placeholder="メールアドレス" style="width:100%">
+    <p class="small">届いたリンクをこのブラウザで開いてください。</p>
+    <button type="button" class="ghost" onclick="closeModal()">戻る</button>
+    <button class="primary">確認メールを送る</button></form>`);
+  document.getElementById("mailForm").onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,email=form.elements[0].value.trim().toLowerCase();
+    const button=form.querySelector(".primary");
+    button.disabled=true;
+    try{
+      if(!fbDoc)throw Error();
+      const snap=await fbDoc.get({source:"server"});
+      const id=await addressId(email);
+      if(!register&&snap.data()?.recoveryId!==id)return alert("登録済みのアドレスと家族の同期設定を確認してください。");
+      if(register&&!PARENT)return;
+      const token=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+      const url=location.origin+location.pathname+"?pinMail="+token;
+      await recoveryAuth().sendSignInLinkToEmail(email,{url,handleCodeInApp:true});
+      localStorage.setItem("bank-mail",JSON.stringify({token,id,register,time:Date.now()}));
+      closeModal();
+      alert("確認メールを送りました。30分以内に同じブラウザでリンクを開いてください。");
+    }catch(err){
+      alert("送信できませんでした。通信、Firebaseのメールリンク認証、承認済みドメイン、送信上限を確認してください。");
+    }finally{button.disabled=false;}
+  };
+}
+function finishMail(){
+  const link=location.href,token=new URL(link).searchParams.get("pinMail");
+  if(!token)return;
+  history.replaceState(null,"",location.pathname);
+  const request=JSON.parse(localStorage.getItem("bank-mail")||"null");
+  if(!request||request.token!==token||Date.now()-request.time>1800000)
+    return alert("送信を依頼したブラウザで最新のリンクを開いてください。30分を過ぎた場合は再送してください。");
+  const reg=request.register;
+  openModal(`<h2>${reg?"メール登録の確認":"新しいPINを設定"}</h2>
+    <form id="finishMail"><input type="email" required placeholder="メールアドレスを再入力" style="width:100%">
+    <p><input type="password" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="${reg?"現在のPIN":"新しいPIN（4桁）"}"></p>
+    ${reg?"":'<p><input type="password" required inputmode="numeric" maxlength="4" placeholder="新しいPINを再入力"></p>'}
+    <button type="button" class="ghost" onclick="closeModal()">中止</button>
+    <button class="primary">${reg?"登録する":"PINを変更"}</button></form>`);
+  document.getElementById("finishMail").onsubmit=async e=>{
+    e.preventDefault();
+    const f=e.currentTarget, email=f.elements[0].value.trim().toLowerCase(),pin=f.elements[1].value;
+    if(!reg&&pin!==f.elements[2].value)return alert("PINが一致しません。");
+    if(!fbDoc)return alert("同期完了後にもう一度押してください。");
+    const btn=f.querySelector(".primary");
+    btn.disabled=true;
+    try{
+      if(Date.now()-request.time>1800000)throw Error();
+      if(await addressId(email)!==request.id)return alert("メールアドレスを確認してください。");
+      const data=(await fbDoc.get({source:"server"})).data()||{};
+      if(reg&&pin!==(data.pin??S.pin??"1234"))return alert("現在のPINが違います。");
+      const auth=recoveryAuth();
+      await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+      const {user}=await auth.signInWithEmailLink(email,link);
+      if(!user.emailVerified||await addressId(user.email)!==request.id)throw Error();
+      const updatedAt=Date.now();
+      await firebase.firestore().runTransaction(async tx=>{
+        const current=(await tx.get(fbDoc)).data()||{};
+        if(reg?pin!==(current.pin??S.pin??"1234"):current.recoveryId!==request.id)throw Error();
+        tx.set(fbDoc,reg?{recoveryId:request.id}:{pin,updatedAt},{merge:true});
+      });
+      if(!reg){S.pin=pin;S.updatedAt=updatedAt;localStorage.setItem(LS_KEY,JSON.stringify(S));}
+      localStorage.removeItem("bank-mail");
+      closeModal();render();
+      alert(reg?"メール登録が完了しました。":"PINを変更しました。新しいPINで開いてください。");
+    }catch{alert("確認できませんでした。最新のメールを再送してください。");}
+    finally{btn.disabled=false;if(mailAuth)await mailAuth.signOut().catch(()=>{});}
+  };
+}
 function openPinModal(){
   openModal(`
     <h2>🔒 おうちの人 モード</h2>
@@ -912,8 +1000,9 @@ function openPinModal(){
     <div class="row" style="margin-top:12px;">
       <button class="ghost grow" onclick="closeModal()">やめる</button>
       <button class="primary grow" onclick="checkPin()">ひらく</button>
+    </div><div style="margin-top:12px"><button class="ghost" onclick="mailDialog(false)">PINを忘れたとき</button>
     </div>`);
-  setTimeout(()=>document.getElementById("pinIn").focus(),100);
+  setTimeout(()=>document.getElementById("pinIn")?.focus(),100);
 }
 window.checkPin=function(){
   if(document.getElementById("pinIn").value===S.pin){PARENT=true;closeModal();render();}
@@ -927,6 +1016,7 @@ function renderParent(){
   THEME_ORDER.forEach(th=>{const x=qs.themes[th];if(x.n>=3&&(!weak||x.ok/x.n<qs.themes[weak].ok/qs.themes[weak].n))weak=th;});
   app.innerHTML=`
   <h1>🔧 管理画面(親用)</h1>
+  <div class="card"><h2>✉️ PINの再設定</h2><button class="ghost" onclick="mailDialog(true)">メールアドレスを登録・変更</button></div>
   <div class="card" id="visitBox">${visitPanel()}</div>
   <div class="card" style="${pending.length?'background:#FFF6DC;':''}">
     <h2>🛍️ 買い物チェック ${pending.length?`<span class="pill gold">${pending.length}件</span>`:""}</h2>
@@ -1075,7 +1165,7 @@ buildMarket(dayIndex(todayStr()));
 loadQuizData();
 render();
 recordVisit();
-initSync().then(()=>{processDays();render();});
+initSync().then(()=>{processDays();render();finishMail();});
 </script>
 </body>
 </html>
