@@ -128,20 +128,20 @@ const FEE_RATE = 0.01;
 const DIV_CYCLE = 28; // 配当: 28日ごと
 
 const STOCKS = [
-  {id:"train", name:"でんしゃ鉄道", emoji:"🚃", base:500, drift:0.0009, vol:0.008,
+  {id:"train", name:"あおば海岸鉄道", emoji:"🚃", base:500, drift:0.0009, vol:0.008,
    divPct:2.0, desc:"まいにち たくさんの人をはこぶ電車の会社。大きくはのびないけど、とても安定していて、4週間ごとに「はいとう」(お礼のお金)がもらえるよ。",
    goodNews:["新しい路線ができて お客さんが ふえた!","電車の色がかわいくなって 大人気!","駅ビルが オープンして もうかった!"],
    badNews:["台風で 電車が とまってしまった…","電気代が 上がって たいへん…","お客さんが すこし へってしまった…"]},
-  {id:"fish", name:"おさかな水産", emoji:"🐟", base:300, drift:0.0011, vol:0.014,
+  {id:"fish", name:"しおかぜ水産", emoji:"🐟", base:300, drift:0.0011, vol:0.014,
    divPct:1.5, desc:"おいしい魚をとって 売る会社。海のようすで もうかったり もうからなかったり。4週間ごとに「はいとう」がもらえるよ。",
    goodNews:["大りょう! 魚が たくさん とれた!","おさかな水産のマグロが 高く売れた!","新しい船を買って もっと 魚がとれるように!"],
    badNews:["あらしで 漁に 出られなかった…","魚が あまり とれなかった…","船のしゅうりで お金がかかった…"]},
-  {id:"game", name:"ゲームスタジオ", emoji:"🎮", base:200, drift:0.0014, vol:0.028,
+  {id:"game", name:"ひらめきゲームズ", emoji:"🎮", base:200, drift:0.0014, vol:0.028,
    divPct:0, desc:"ゲームを作る会社。ヒット作が出ると 株がグーンと上がるけど、うまくいかないと ドーンと下がる。はいとうは ないよ。",
    goodNews:["新作ゲームが 大ヒット!!","ゲーム大会で ゆうしょうしゃが 話題に!","海外でも ゲームが 売れはじめた!"],
    badNews:["新作ゲームの はつばいが おくれた…","バグが見つかって なおすのに ひっし…","ライバル会社のゲームに まけた…"]},
-  {id:"robot", name:"ロボット研究所", emoji:"🤖", base:150, drift:0.0017, vol:0.040,
-   divPct:0, desc:"みらいのロボットを作る会社。夢は大きいけど、まだ もうかっていない。株の うごきは 一番はげしいよ。はいとうは ないよ。",
+  {id:"robot", name:"みらい工房ロボティクス", emoji:"🤖", base:150, drift:0.0017, vol:0.040,
+   divPct:0, desc:"みらいのロボットを作る会社。夢は大きいけど、研究にたくさんのお金がかかる。株の うごきは 一番はげしいよ。はいとうは ないよ。",
    goodNews:["すごいロボットの 発明に せいこう!!","国から けんきゅうのお金を もらえた!","ロボットがテレビで しょうかいされた!"],
    badNews:["じっけんが しっぱいしてしまった…","けんきゅうのお金が たりない…","ロボットが うまく うごかない…"]}
 ];
@@ -164,6 +164,52 @@ function yen(n){return "¥"+Math.round(n).toLocaleString();}
    暴落日:    seed 999000+d で 0.7% の確率 → 全銘柄 -15〜-28%
    通常変動:  seed (銘柄idx+1)*100000+d                                   */
 let priceCache = null; // {upto, prices:{id:[...]}, events:[{day,stockIdx,good,headlineIdx,pct}], crashes:[{day,pct}]}
+// 13-week reporting cycles. Each company publishes on a different day.
+const firms={
+ train:{code:"K101",unit:"乗った人",price:250,volume:800000,fixed:9000,cost:105,driver:"通学や旅行で乗る人が増えると、線路の整備にかかるお金をまかないやすくなるよ。"},
+ fish:{code:"K202",unit:"売れた魚",price:500,volume:170000,fixed:1200,cost:380,driver:"魚をとる船の燃料が高くなると、同じ数を売っても利益が減るよ。"},
+ game:{code:"K303",unit:"売れたゲーム",price:4000,volume:23000,fixed:6400,cost:650,driver:"発売前に開発費がかかるよ。売れた本数で黒字にも赤字にもなるんだ。"},
+ robot:{code:"K404",unit:"出荷したロボット",price:1000000,volume:60,fixed:3300,cost:540000,driver:"研究費を先に払うから、新しい注文が増えても赤字のことがあるよ。"}
+};
+const newMarketDay=dayIndex("2027-01-02");
+function reportDay(i,t){const first=4+7*i;return first+91*Math.floor((t-first)/91);}
+function earnings(i,d,events){
+  const st=STOCKS[i], f=firms[st.id],q=Math.floor(d/91);
+  const cycle=rand1(630000+q)-0.5;
+  const signal=events.filter(e=>e.stockIdx===i&&e.day>d-91&&e.day<=d).reduce((v,e)=>v+e.pct,0);
+  const seed=730000+i*10000+d;
+  const expected=Math.max(1,Math.round(f.volume*(1+0.02*q+0.12*cycle+signal*0.35)));
+  const volume=Math.max(1,Math.round(expected*(1+(rand1(seed)-0.5)*[0.09,0.22,0.5,0.6][i])));
+  const inflation=rand1(640000+q)-0.5;
+  const unitCost=Math.round(f.cost*(1+inflation*[0.12,0.28,0.04,0.15][i]));
+  const sales=Math.round(volume*f.price/10000);
+  const costs=f.fixed+Math.round(volume*unitCost/10000);
+  const forecast=Math.round(expected*(f.price-f.cost)/10000)-f.fixed;
+  const profit=sales-costs;
+  const impact=Math.max(-0.09,Math.min(0.09,(profit-forecast)/sales*0.45));
+  return {volume,sales,costs,forecast,profit,impact};
+}
+function reportCard(st,t){
+ const i=STOCKS.indexOf(st),f=firms[st.id],d=reportDay(i,t);
+ const market=buildMarket(t);
+ const r=earnings(i,d,market.events),prev=earnings(i,d-91,market.events);
+ const amount=n=>(n<0?"−":"")+Math.abs(n).toLocaleString("ja-JP")+"万円";
+ const row=(name,v)=>`<div class="settingline"><span class="grow">${name}</span><b>${v}</b></div>`;
+ const event=market.events.filter(e=>e.stockIdx===i&&e.day<=t).at(-1);
+ return `<div class="card">
+ <h2>📊 会社の成績表 <span class="small">${f.code} ・ 架空の決算</span></h2>
+ <p class="small">${dateOfIndex(d)} 発表 ・ 13週間分</p>
+ ${row(f.unit,r.volume.toLocaleString("ja-JP")+["人","匹","本","台"][i])}
+ ${row("売上（売れたお金）",amount(r.sales))}
+ ${row("かかったお金",amount(r.costs))}
+ ${row(r.profit<0?"赤字":"利益（のこったお金）",amount(r.profit))}
+ <p class="small">前回の利益 ${amount(prev.profit)}　今回の予想 ${amount(r.forecast)}</p>
+ <p>${f.driver}</p>
+ <div class="hint">${d>=newMarketDay?"利益は予想"+(r.profit===r.forecast?"どおり。":r.profit>r.forecast?"より多く、株価を押し上げる材料になったよ。":"より少なく、株価を押し下げる材料になったよ。"):"次の決算から、予想と実際の利益の差が株価に影響するよ。"}ほかのニュースでも株価は動くよ。</div>
+ <p class="small">次の発表　${dateOfIndex(d+91)}</p>
+ ${event?`<b>最近のニュース</b><p>${fmtDate(dateOfIndex(event.day))}　${(event.good?st.goodNews:st.badNews)[event.headlineIdx]}</p>`:""}
+ </div>`;
+}
 function buildMarket(uptoDay){
   if(priceCache && priceCache.upto>=uptoDay) return priceCache;
   const prices={}, events=[], crashes=[];
@@ -188,6 +234,10 @@ function buildMarket(uptoDay){
       let ret = s.drift + (r-0.5)*2*s.vol;
       if(isCrash) ret += crashPct;
       if(evStock===idx) ret += evPct;
+      if(d>=newMarketDay){
+        ret+=(rand1(850000+d)-0.5)*0.012;
+        if(reportDay(idx,d)===d)ret+=earnings(idx,d,events).impact;
+      }
       const prev = prices[s.id][d-1];
       prices[s.id][d] = Math.max(10, Math.round(prev*(1+ret)));
     });
@@ -427,11 +477,16 @@ function nextDivStr(){let i=dayIndex(todayStr())+1;while(i%DIV_CYCLE!==0)i++;ret
 function recentNews(n){
   const t=dayIndex(todayStr());const m=buildMarket(t);const out=[];
   for(let d=t;d>=Math.max(1,t-13)&&out.length<n;d--){
+    if(d>=newMarketDay)STOCKS.forEach((st,i)=>{
+      if(reportDay(i,d)!==d)return;
+      const r=earnings(i,d,m.events);
+      out.push({date:dateOfIndex(d),ico:st.emoji,text:st.name+"が決算を発表。利益は予想"+(r.profit===r.forecast?"どおり":r.profit>r.forecast?"を上回った":"を下回った")+"よ。"});
+    });
     m.crashes.filter(c=>c.day===d).forEach(c=>out.push({date:dateOfIndex(d),ico:"🌩️",text:"たいへん! 世界中で 株が いっせいに下がった!("+Math.round(c.pct*100)+"%)"}));
     m.events.filter(e=>e.day===d).forEach(e=>{
       const st=STOCKS[e.stockIdx];
       const head=(e.good?st.goodNews:st.badNews)[e.headlineIdx];
-      out.push({date:dateOfIndex(d),ico:st.emoji,text:head+(e.good?" 📈":" 📉")});
+      out.push({date:dateOfIndex(d),ico:st.emoji,text:st.name+"　"+head});
     });
   }
   return out.slice(0,n);
@@ -644,7 +699,7 @@ function growthCard(value){
     <details><summary>どうやって ふえるの？</summary>
     <p>ちょきんすると、りしがつくよ。かぶは、会社から はいとうをもらえることもあるよ。</p>
     <p>りし・はいとうと、売ったかぶの結果は 合わせて <b>${signed(earned)}</b>。もっているかぶは、売るまでねだんが上がったり下がったりするよ。</p>
-    <div class="small">払った手数料は引いてあります。これから売るときの手数料、クイズ、おこづかい、練習用のお金は含みません。</div></details>
+    <div class="small">払った手数料は引いてあります。これから売るときの手数料、クイズ、おこづかいは含みません。</div></details>
   </div>`;
 }
 function renderHome(){
@@ -770,7 +825,6 @@ window.doMove=function(dir){
 };
 
 /* ---------- かぶ ---------- */
-const japan={7974:"🎮 任天堂",7906:"🎾 ヨネックス",7203:"🚗 トヨタ",6758:"🎧 ソニーグループ",2702:"🍔 日本マクドナルドHD"};
 function prediction(){
  const p=S.forecast,t=dayIndex(todayStr());
  const st=STOCKS.find(x=>x.id===p?.id);
@@ -789,80 +843,7 @@ function predictMove(up){
  if(S.forecast?.day===day)return;
  S.forecast={day,up,id:document.getElementById("pickFirm").value};save();render();
 }
-function quoteForm(){
- openModal(`<h2>日本株の終値を記録</h2><form id="closeForm">
- <select style="width:100%;padding:8px">${Object.entries(japan).map(([id,n])=>`<option value="${id}">${id} ${n}</option>`).join("")}</select>
- <p>取引日 <input type="date" required max="${todayStr()}" value="${todayStr()}"></p>
- <p>終値（円） <input required type="number" step="0.01" min="0.01" max="1000000" style="width:120px"></p>
- <p class="small">最新の取引日を入力。同じ日の修正は保有株の評価にも反映されます。</p>
- <button class="ghost" type="button" onclick="closeModal()">戻る</button> <button class="primary">保存</button></form>`);
- document.getElementById("closeForm").onsubmit=e=>{
-   e.preventDefault();if(!PARENT)return;
-   const [firm,date,price]=e.target.elements;
-   const id=firm.value,day=date.value,amount=Math.round(Number(price.value)*100);
-   const quotes=S.jpQuotes??={};
-   const list=quotes[id]||[];
-   if(day<list.at(-1)?.day||[0,6].includes(new Date(day).getUTCDay()))return alert("最新の平日を指定してください");
-   if(!confirm(japan[id]+" "+day+" 終値 "+amount/100+"円で保存しますか？"))return;
-   quotes[id]=[...list.filter(x=>x.day!==day),{day,amount}].slice(-90);
-   save();closeModal();render();
- };
-}
 function marketDate(s){return /^\d{4}-\d{2}(-\d{2})?$/.test(s)?s:"—";}
-function labState(){
- const names=japan;
- const book=S.practice?.jp||{cash:1000000,positions:{},log:[]};
- const series=id=>(S.jpQuotes?.[id]||[]).map(x=>x.amount);
- const date=id=>S.jpQuotes?.[id]?.at(-1)?.day;
- const money=v=>(v<0?"−":"")+"¥"+(Math.abs(v)/100).toLocaleString("ja-JP",{maximumFractionDigits:2});
- return {names,book,series,date,money};
-}
-function practiceTrade(id,side,expected){
- if(!Object.hasOwn(japan,id))return;
- const {book,names,series,date,money}=labState(),p=series(id).at(-1);
- if(!p||p!==expected||![1,-1].includes(side))return;
- const lots=book.positions[id]||[];
- if(side===1?book.cash<p:!lots.length)return;
- if(!confirm(names[id]+" を "+money(p)+" で1株"+(side===1?"買う":"売る")+"？（練習用）"))return;
- book.cash-=p*side;
- if(side===1)lots.push(p);else lots.shift();
- book.positions[id]=lots;
- book.log.unshift({id,side,p,day:date(id),time:Date.now()});
- book.log.length=Math.min(50,book.log.length);
- (S.practice??={}).jp=book;save();render();
-}
-function miniChart(v){
- if(v.length<2)return '<p class="small">次の株価が入るとグラフが出るよ。</p>';
- const lo=Math.min(...v),span=Math.max(...v)-lo;
- return `<svg viewBox="0 0 300 55" style="width:100%;display:block" role="img" aria-label="左から右へ株価の変化"><polyline points="${v.map((x,i)=>[3+i*294/(v.length-1),span?51-47*(x-lo)/span:27].join(",")).join(" ")}" fill="none" stroke="#187873" stroke-width="3" stroke-linejoin="round"/></svg>`;
-}
-function renderPractice(){
- const {book,names,series,date,money}=labState();
- let total=book.cash;
- const firms=Object.entries(names);
- const label=name=>name.slice(name.indexOf(" ")+1);
- const cards=firms.sort((a,b)=>label(a[1]).localeCompare(label(b[1]),"ja")).map(([id,name])=>{
-   const values=series(id),p=values.at(-1),lots=book.positions[id]||[];
-   if(!Number.isSafeInteger(p)||p<=0)return `<div class="card"><b>${name}</b><p class="small">終値はまだ登録されていません。</p></div>`;
-   total+=lots.length*p;
-   const gain=lots.length*p-lots.reduce((a,b)=>a+b,0);
-   return `<div class="card"><h2>${name}</h2><b>${money(p)}</b> <span class="small">${marketDate(date(id))} ・ ${id}</span>
-   ${miniChart(values)}
-   <p>もっている株 ${lots.length}株　損益 ${money(gain)}</p>
-   <div class="row">${[1,-1].map(side=>`<button class="grow ${side===1?"green":"ghost"}" ${(side===1?book.cash<p:!lots.length)?'disabled style="opacity:.45"':""} onclick="practiceTrade('${id}',${side},${p})">${side===1?"1株買う":"1株売る"}</button>`).join("")}</div></div>`;
-
- }).join("");
- const summary=`<p><b>${money(total)}</b>　現金 ${money(book.cash)}<br><span class="small">最初から ${money(total-1000000)}</span></p>`;
- const logs=book.log.map(x=>({
-   time:x.time||0,html:`<p class="small">${marketDate(x.day)} ${names[x.id]} ${x.side===1?"買":"売"} 1株 ${money(x.p)}</p>`
- }));
- return `<h2 style="margin:26px 0 12px">🌏 実在する会社で練習</h2>
- <div class="card centered"><b>株と現金の合計</b>${summary}
- <p class="small">練習用のお金だよ。おこづかいは変わりません。配当・手数料・株式分割の処理はありません。</p>
- <p class="small">株価はおうちの人が入力した終値だよ。</p></div>
- ${cards}<div class="card"><h2>売買の記録</h2>${logs.map(x=>x.html).join("")||"まだ記録がないよ"}</div>
- `;
-}
 function renderStock(){
   
   if(DETAIL){renderStockDetail(DETAIL);return;}
@@ -898,10 +879,11 @@ function renderStock(){
           <div class="${diff>=0?'badge-up':'badge-down'}">${diff>=0?"▲":"▼"} ${yen(Math.abs(diff))} (${pct}%)</div>
         </div>
       </div>
+      <div class="small" style="margin-top:8px">${firms[st.id].code} ・ 次の決算 ${dateOfIndex(reportDay(STOCKS.indexOf(st),t)+91)}</div>
     </div>`;
   }).join("")}
   <div class="hint">⚠️ かぶは 上がることも 下がることも あるよ。かうとき・うるときに <b>てすうりょう1%</b> が かかるから、なんども うりかい すると そんを するよ。</div>
-  ${renderPractice()}`;
+  `;
 }
 function renderPie(){
   const t=dayIndex(todayStr());
@@ -960,6 +942,7 @@ function renderStockDetail(id){
     </div>
     <div style="font-size:13px; line-height:1.7; margin-top:10px;">${st.desc}</div>
   </div>
+  ${reportCard(st,t)}
   <div class="card">
     <h2>こうきの もちぶん</h2>
     <div class="txline"><span class="txmemo">もっているかず</span><b>${h.shares}かぶ</b></div>
@@ -1186,7 +1169,6 @@ function renderParent(){
   app.innerHTML=`
   <h1>🔧 管理画面(親用)</h1>
   <div class="card"><h2>✉️ PINの再設定</h2><button class="ghost" onclick="mailDialog(true)">メールアドレスを登録・変更</button></div>
-  <div class="card"><h2>📈 日本株の練習</h2><button class="ghost" onclick="quoteForm()">終値を入力する</button><p class="small">取引日の終値を確認して入力してください。実際の注文は行いません。</p></div>
   ${rewardPanel()}
   <div class="card" id="visitBox">${visitPanel()}</div>
   <div class="card" style="${pending.length?'background:#FFF6DC;':''}">
