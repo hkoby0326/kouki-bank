@@ -558,7 +558,7 @@ function recentNews(n){
    問題は data/quiz.json（同じGitHub Pages上）。localStorageにキャッシュしてオフラインでも動く。
    箱方式: 正解で段階b+1(上限5)・次回 = 今日+INTERVAL[b] 日 / 不正解で b=0・当日再出題。
    ごほうび: 1日の最初の quizRewardMax 正解まで quizRewardYen 円を「ちょきん」へ。          */
-const QUIZ_URL="data/quiz.json", QUIZ_CACHE="kouki-bank-quiz";
+const QUIZ_URL="data/quiz.json?v=4", QUIZ_CACHE="kouki-bank-quiz";
 const THEMES={use:"つかう",interest:"りし",compound:"ふくり",stock:"かぶ",fee:"てすうりょう"};
 const THEME_ORDER=["use","interest","compound","stock","fee"];
 const INTERVAL=[0,1,3,7,14,30];
@@ -588,6 +588,17 @@ function quizUnseen(){return QZ.data?QZ.data.filter(q=>!S.quiz.box[q.id]):[];}
 function shuffle(a){const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];}return r;}
 function pickQuestion(){
   const notRecent=q=>!QZ.recent.includes(q.id);
+  // One applied problem per three answers, even with a review backlog.
+  if(quizToday().n%3===1){
+    const steps=QZ.data.filter(q=>q.id.startsWith("step4_"));
+    const wins=steps.filter(q=>S.quiz.box[q.id]?.ok>0).length;
+    const cap=wins>=7?4:wins>=3?3:2;
+    const eligible=steps.filter(q=>q.lv<=cap&&notRecent(q));
+    const retry=eligible.find(q=>S.quiz.box[q.id]?.next<=todayStr());
+    if(retry)return {q:retry,mode:"review"};
+    const fresh=eligible.find(q=>!S.quiz.box[q.id]);
+    if(fresh)return {q:fresh,mode:"new"};
+  }
   const due=quizDue().sort((a,b)=>S.quiz.box[a.id].next<S.quiz.box[b.id].next?-1:1);
   let pool=due.filter(notRecent);
   if(pool.length)return {q:pool[0],mode:"review"};
@@ -648,7 +659,7 @@ function renderQuiz(){
   <div class="card">
     <div class="row" style="margin-bottom:8px;">
       <span class="pill blue">${THEMES[q.theme]||q.theme}</span>
-      <span class="pill">レベル${q.lv}</span>
+      <span class="pill">レベル${q.lv}${q.id.startsWith("step4_")?" ・ 4年生チャレンジ":""}</span>
       <span class="pill">${modeLabel}</span>
       <span class="grow"></span>
       <span class="stars">${"★".repeat(stage)}${"☆".repeat(5-stage)}</span>
