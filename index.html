@@ -143,7 +143,13 @@ const STOCKS = [
   {id:"robot", name:"みらい工房ロボティクス", emoji:"🤖", base:150, drift:0.0017, vol:0.040,
    divPct:0, desc:"みらいのロボットを作る会社。夢は大きいけど、研究にたくさんのお金がかかる。株の うごきは 一番はげしいよ。はいとうは ないよ。",
    goodNews:["すごいロボットの 発明に せいこう!!","国から けんきゅうのお金を もらえた!","ロボットがテレビで しょうかいされた!"],
-   badNews:["じっけんが しっぱいしてしまった…","けんきゅうのお金が たりない…","ロボットが うまく うごかない…"]}
+   badNews:["じっけんが しっぱいしてしまった…","けんきゅうのお金が たりない…","ロボットが うまく うごかない…"]},
+  {"id":"tennis","emoji":"🎾","name":"風切ラケット","base":240,"vol":0.021,"divPct":1,"drift":0.001,"desc":"テニスラケットを作る会社。選手の活やくが注文につながるよ。","goodNews":["新しいラケットで選手が優勝！","海外の学校から大口注文！","軽いラケットが子どもに人気！"],"badNews":["材料の炭素繊維が値上がり。","新製品の発売が延期に。","雨で体験会が中止に。"]},
+  {"id":"ice","emoji":"🍦","name":"ゆき雲アイス","base":120,"vol":0.026,"divPct":0,"drift":0.001,"desc":"牧場のミルクでアイスを作るよ。夏は売れやすく、冬は売れにくいよ。","goodNews":["猛暑でアイスが品切れ！","新しい果物味が大人気！","スーパーの売り場が広がった！"],"badNews":["冷夏で売れ行きが低下。","牛乳が値上がり。","冷凍庫が故障して出荷が止まった。"]},
+  {"id":"air","emoji":"✈️","name":"虹のつばさ航空","base":380,"vol":0.023,"divPct":0.8,"drift":0.001,"desc":"島と町を結ぶ飛行機の会社。旅行シーズンがかき入れどき。","goodNews":["新しい航路の予約が満席！","燃料代が下がった！","夏休みの旅行客が増えた！"],"badNews":["台風で飛行機が欠航。","燃料代が上がった。","整備に時間がかかり便数が減った。"]},
+  {"id":"bread","emoji":"🥐","name":"こむぎ坂ベーカリー","base":180,"vol":0.011,"divPct":1.5,"drift":0.001,"desc":"毎朝パンを焼いて、学校やお店に届けるよ。","goodNews":["給食の注文が増えた！","小麦の仕入れ値が下がった！","新しいオーブンで電気代を節約！"],"badNews":["小麦が値上がり。","バター不足で作れる数が減った。","売れ残りが増えてしまった。"]},
+  {"id":"solar","emoji":"☀️","name":"ひだまり発電舎","base":320,"vol":0.016,"divPct":1.2,"drift":0.001,"desc":"太陽の光で電気を作って売る会社。","goodNews":["晴れの日が続いて発電量が増えた！","屋根に新しいパネルを設置！","工場と長期の契約を結んだ！"],"badNews":["長雨で発電量が減った。","強風でパネルの修理が必要に。","電気の販売価格が低下。"]},
+  {"id":"parcel","emoji":"📦","name":"こぐま急送","base":270,"vol":0.014,"divPct":1,"drift":0.001,"desc":"ネットで買った荷物を家まで届ける会社。","goodNews":["配達ルートを短縮！","大きな通販サイトと契約！","宅配ボックスで再配達が減った！"],"badNews":["ガソリンが値上がり。","大雪で配達に遅れ。","再配達が増えた。"]}
 ];
 
 /* ================= 乱数(シード付き・決定的) ================= */
@@ -169,7 +175,13 @@ const firms={
  train:{code:"K101",unit:"乗った人",price:250,volume:800000,fixed:9000,cost:105,driver:"通学や旅行で乗る人が増えると、線路の整備にかかるお金をまかないやすくなるよ。"},
  fish:{code:"K202",unit:"売れた魚",price:500,volume:170000,fixed:1200,cost:380,driver:"魚をとる船の燃料が高くなると、同じ数を売っても利益が減るよ。"},
  game:{code:"K303",unit:"売れたゲーム",price:4000,volume:23000,fixed:6400,cost:650,driver:"発売前に開発費がかかるよ。売れた本数で黒字にも赤字にもなるんだ。"},
- robot:{code:"K404",unit:"出荷したロボット",price:1000000,volume:60,fixed:3300,cost:540000,driver:"研究費を先に払うから、新しい注文が増えても赤字のことがあるよ。"}
+ robot:{code:"K404",unit:"出荷したロボット",price:1000000,volume:60,fixed:3300,cost:540000,driver:"研究費を先に払うから、新しい注文が増えても赤字のことがあるよ。"},
+ tennis:{"code":"K505","unit":"売れたラケット","suffix":"本","price":12000,"volume":7500,"fixed":3200,"cost":6500,"demand":0.31,"exposure":0.16,"driver":"ラケットの材料が高くなると、売れる本数が同じでも利益は減るよ。"},
+ ice:{"code":"K606","unit":"売れたアイス","suffix":"個","price":180,"volume":600000,"fixed":3200,"cost":115,"demand":0.34,"exposure":0.21,"driver":"冬も工場の家賃がかかるよ。売れた数で黒字にも赤字にもなるよ。"},
+ air:{"code":"K707","unit":"乗った人","suffix":"人","price":15000,"volume":40000,"fixed":24000,"cost":8000,"demand":0.24,"exposure":0.32,"driver":"空席があっても飛行機を飛ばすお金はかかるよ。"},
+ bread:{"code":"K808","unit":"売れたパン","suffix":"個","price":160,"volume":450000,"fixed":2200,"cost":98,"demand":0.1,"exposure":0.24,"driver":"小麦やバターの代金を引いて、店の家賃や人件費も払えるかな？"},
+ solar:{"code":"K909","unit":"売った電気","suffix":"kWh","price":20,"volume":4000000,"fixed":4900,"cost":5,"demand":0.26,"exposure":0.06,"driver":"発電量が少ない月にも、設備の点検や土地の費用がかかるよ。"},
+ parcel:{"code":"K1010","unit":"届けた荷物","suffix":"個","price":550,"volume":190000,"fixed":2500,"cost":380,"demand":0.16,"exposure":0.22,"driver":"荷物をまとめて運ぶと、1個あたりの燃料代を減らせるよ。"}
 };
 const newMarketDay=dayIndex("2027-01-02");
 function reportDay(i,t){const first=4+7*i;return first+91*Math.floor((t-first)/91);}
@@ -178,10 +190,11 @@ function earnings(i,d,events){
   const cycle=rand1(630000+q)-0.5;
   const signal=events.filter(e=>e.stockIdx===i&&e.day>d-91&&e.day<=d).reduce((v,e)=>v+e.pct,0);
   const seed=730000+i*10000+d;
-  const expected=Math.max(1,Math.round(f.volume*(1+0.02*q+0.12*cycle+signal*0.35)));
-  const volume=Math.max(1,Math.round(expected*(1+(rand1(seed)-0.5)*[0.09,0.22,0.5,0.6][i])));
+  const season=st.id==="ice"?[0.74,1.05,1.35,0.86][(q%4+4)%4]:1;
+  const expected=Math.max(1,Math.round(f.volume*season*(1+0.02*q+0.12*cycle+signal*0.35)));
+  const volume=Math.max(1,Math.round(expected*(1+(rand1(seed)-0.5)*(f.demand??[0.09,0.22,0.5,0.6][i]))));
   const inflation=rand1(640000+q)-0.5;
-  const unitCost=Math.round(f.cost*(1+inflation*[0.12,0.28,0.04,0.15][i]));
+  const unitCost=Math.round(f.cost*(1+inflation*(f.exposure??[0.12,0.28,0.04,0.15][i])));
   const sales=Math.round(volume*f.price/10000);
   const costs=f.fixed+Math.round(volume*unitCost/10000);
   const forecast=Math.round(expected*(f.price-f.cost)/10000)-f.fixed;
@@ -199,7 +212,7 @@ function reportCard(st,t){
  return `<div class="card">
  <h2>📊 会社の成績表 <span class="small">${f.code} ・ 架空の決算</span></h2>
  <p class="small">${dateOfIndex(d)} 発表 ・ 13週間分</p>
- ${row(f.unit,r.volume.toLocaleString("ja-JP")+["人","匹","本","台"][i])}
+ ${row(f.unit,r.volume.toLocaleString("ja-JP")+(f.suffix??["人","匹","本","台"][i]))}
  ${row("売上（売れたお金）",amount(r.sales))}
  ${row("かかったお金",amount(r.costs))}
  ${row(r.profit<0?"赤字":"利益（のこったお金）",amount(r.profit))}
@@ -223,17 +236,25 @@ function buildMarket(uptoDay){
     const hasEvent = !isCrash && evR() < (2/7);
     let evStock=-1, evGood=false, evPct=0, evHead=0;
     if(hasEvent){
-      evStock = Math.floor(evR()*STOCKS.length);
+      evStock = Math.floor(evR()*4); // Preserve the original four companies’ news sequence.
       evGood = evR() < 0.5;
       evPct = (0.03+evR()*0.06) * (evGood?1:-1);
       evHead = Math.floor(evR()*3);
       events.push({day:d, stockIdx:evStock, good:evGood, headlineIdx:evHead, pct:evPct});
+    }
+    let extra=-1, move=0;
+    if(!isCrash&&rand1(2700000+d)<3/7){
+      extra=4+Math.floor(rand1(2710000+d)*(STOCKS.length-4));
+      const good=rand1(2720000+d)<0.5;
+      move=(good?1:-1)*(0.02+rand1(2730000+d)*0.05);
+      events.push({day:d,stockIdx:extra,good,headlineIdx:Math.floor(rand1(2740000+d)*3),pct:move});
     }
     STOCKS.forEach((s,idx)=>{
       const r = rand1((idx+1)*100000+d);
       let ret = s.drift + (r-0.5)*2*s.vol;
       if(isCrash) ret += crashPct;
       if(evStock===idx) ret += evPct;
+      if(extra===idx) ret+=move;
       if(d>=newMarketDay){
         ret+=(rand1(850000+d)-0.5)*0.012;
         if(reportDay(idx,d)===d)ret+=earnings(idx,d,events).impact;
@@ -862,7 +883,7 @@ function renderStock(){
   ${renderPie()}
   ${prediction()}
   <button class="ghost" style="width:100%" onclick="openSpendModal()">🛍️ きょう買ったものを記録する</button>
-  <h2 style="margin:16px 4px 8px;">かいしゃ いちらん</h2>
+  <h2 style="margin:16px 4px 8px;">かいしゃ いちらん（${STOCKS.length}社）</h2>
   ${STOCKS.map(st=>{
     const p=priceOf(st.id,t), py=priceOf(st.id,t-1);
     const diff=p-py, pct=py?(diff/py*100).toFixed(1):"0.0";
@@ -888,7 +909,7 @@ function renderStock(){
 function renderPie(){
   const t=dayIndex(todayStr());
   const parts=[{label:"さいふ",v:S.wallet,color:"#F5B301"},{label:"ちょきん",v:S.savings,color:"#F27A9E"}];
-  STOCKS.forEach((st,i)=>{const h=S.holdings[st.id];if(h&&h.shares>0)parts.push({label:st.name,v:h.shares*priceOf(st.id,t),color:["#3E7BFA","#1E9E5A","#8B5CF6","#E4572E"][i]});});
+  STOCKS.forEach((st,i)=>{const h=S.holdings[st.id];if(h&&h.shares>0)parts.push({label:st.name,v:h.shares*priceOf(st.id,t),color:["#3E7BFA","#1E9E5A","#8B5CF6","#E4572E","#82A920","#DE5798","#16A6BF","#B97932","#E6AC20","#525782"][i]});});
   const total=parts.reduce((a,b)=>a+b.v,0);
   if(total<=0)return "";
   let acc=0;const C=2*Math.PI*40;
