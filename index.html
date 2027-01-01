@@ -357,6 +357,12 @@ function migrate(){
   // Older clients expect this field even after scheduled purchases were retired.
   if(S.tsumitate)S.tsumitate.on=false;
   if(!S||typeof S!=="object")return;
+  if(S.realizedProfit==null){
+    // Net sale proceeds minus the cost of shares already sold.
+    const complete=S.tx.length===S.nextId-1 && S.tx.every((t,i)=>t.id===S.nextId-i-1);
+    S.realizedProfit=complete?S.tx.reduce((n,t)=>!t.cancelled&&["buy","sell"].includes(t.type)?n+t.amt:n,holdingCost()):0;
+    if(!complete)S.profitSince=todayStr();
+  }
   if(!S.quiz||typeof S.quiz!=="object")S.quiz={box:{},days:{},log:[]};
   if(!S.quiz.box)S.quiz.box={}; if(!S.quiz.days)S.quiz.days={}; if(!Array.isArray(S.quiz.log))S.quiz.log=[];
   if(S.quizRewardOn==null)S.quizRewardOn=true;
@@ -617,6 +623,30 @@ window.goTab=function(t){
 };
 
 /* ---------- ホーム ---------- */
+function holdingCost(){
+  return Object.values(S.holdings).reduce((sum,h)=>sum+h.cost,0);
+}
+function growthCard(value){
+  const interest=S.totalInterest||0,dividend=S.totalDividend||0;
+  const sold=S.realizedProfit, open=value-holdingCost();
+  const earned=interest+dividend+sold, total=earned+open;
+  const signed=n=>(n>0?"+":n<0?"−":"")+yen(Math.abs(n));
+  const row=(label,n)=>`<div class="settingline"><span class="grow">${label}</span><b class="${n<0?'neg':'pos'}">${signed(n)}</b></div>`;
+  return `<div class="card" style="background:${total<0?'#fff5eb':'#eef9f2'}">
+    <h2>🌱 ちょきんと かぶで どうなった？</h2>
+    <div class="centered"><div class="big-amount ${total<0?'neg':'pos'}">${signed(total)}</div>
+    <b>${total===0?"いまは プラスマイナス ゼロ":total>0?"いまのねだんで、これだけ ふえたよ":"いまのねだんで、これだけ へったよ"}</b></div>
+    ${row("🐷 ちょきんの りし",interest)}
+    ${row("🎁 かぶの はいとう",dividend)}
+    ${row("💰 売ったかぶの もうけ・そん",sold)}
+    ${row("📈 もっているかぶの 値うごき",open)}
+    ${S.profitSince?`<p class="small">古い記録がないため、売ったかぶの分は ${marketDate(S.profitSince)} の集計開始後のみ。合計はわかる分だけです。</p>`:""}
+    <details><summary>どうやって ふえるの？</summary>
+    <p>ちょきんすると、りしがつくよ。かぶは、会社から はいとうをもらえることもあるよ。</p>
+    <p>りし・はいとうと、売ったかぶの結果は 合わせて <b>${signed(earned)}</b>。もっているかぶは、売るまでねだんが上がったり下がったりするよ。</p>
+    <div class="small">払った手数料は引いてあります。これから売るときの手数料、クイズ、おこづかい、練習用のお金は含みません。</div></details>
+  </div>`;
+}
 function renderHome(){
   const news=recentNews(4);
   const sv=stockValue();
@@ -630,6 +660,7 @@ function renderHome(){
     <div class="small">こうきの ぜんぶのお金</div>
     <div class="big-amount"><span class="coin">🪙</span> ${yen(totalAssets())}</div>
   </div>
+  ${growthCard(sv)}
   <div class="card" style="background:#EEF3FF; cursor:pointer;" onclick="goTab('quiz')">
     <div class="row">
       <span style="font-size:32px;">🧠</span>
@@ -995,6 +1026,7 @@ window.doTrade=function(id,mode){
     if(h.shares<n){alert("そんなに もっていないよ");return;}
     const costOut=Math.round(h.cost*(n/h.shares));
     h.shares-=n; h.cost-=costOut; if(h.shares===0)h.cost=0; S.holdings[id]=h;
+    S.realizedProfit+=amt-fee-costOut;
     S.wallet+=(amt-fee);
     addTx(d,"sell",st.emoji,st.name+" "+n+"かぶ うった (てすうりょう"+yen(fee)+")",amt-fee);
   }
