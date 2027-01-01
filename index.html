@@ -217,6 +217,83 @@ function familyCode(){
   }
   return c;
 }
+// Access history stays separate from the balance and exported state.
+const accessKey="visits-"+familyCode();
+const deviceKey="bank-device";
+const device=localStorage.getItem(deviceKey)||Array.from(crypto.getRandomValues(new Uint8Array(3)),v=>v.toString(16).padStart(2,"0")).join("");
+localStorage.setItem(deviceKey,device);
+const accessDay=t=>new Date(t+32400000).toISOString().slice(0,10);
+const cutoff=()=>accessDay(Date.now()-29*86400000);
+function recentVisits(...lists){
+  const min=cutoff();
+  return [...new Map(lists.flat().filter(v=>v&&Number.isSafeInteger(v.t)&&v.t>0&&v.t<4e12&&
+    typeof v.d==="string"&&/^[a-f0-9]{6}$/.test(v.d)&&accessDay(v.t)>=min)
+    .map(v=>[v.d+"-"+v.t,v])).values()].sort((a,b)=>b.t-a.t).slice(0,500);
+}
+function pendingVisits(){
+  try{return recentVisits(JSON.parse(localStorage.getItem(accessKey)||"[]"));}catch{return [];}
+}
+let visits=[],sending=false,visitStatus="同期待ち";
+function refreshVisits(){
+  const box=document.getElementById("visitBox");
+  if(box)box.innerHTML=visitPanel();
+}
+function recordVisit(){
+  localStorage.setItem(accessKey,JSON.stringify(recentVisits({t:Date.now(),d:device},pendingVisits())));
+  refreshVisits();
+  flushVisits();
+}
+async function flushVisits(){
+  if(!fbDoc||sending)return;
+  const batch=pendingVisits();
+  if(!batch.length)return;
+  sending=true;
+  let ok=false;
+  try{
+    await firebase.firestore().runTransaction(async tx=>{
+      const snap=await tx.get(fbDoc);
+      const next=recentVisits(snap.exists?snap.data().accessHistory:[],batch);
+      tx.set(fbDoc,{accessHistory:next},{merge:true});
+    });
+    const left=pendingVisits().filter(v=>!batch.some(b=>b.t===v.t&&b.d===v.d));
+    localStorage.setItem(accessKey,JSON.stringify(left));
+    visitStatus="同期済み";
+    ok=true;
+  }catch{visitStatus="端末に保存・再接続時に再試行";}
+  sending=false;
+  refreshVisits();
+  if(ok&&pendingVisits().length)flushVisits();
+}
+function visitPanel(){
+  const rows=recentVisits(visits,pendingVisits());
+  const days=new Map();
+  for(const v of rows){
+    const day=accessDay(v.t);
+    days.set(day,(days.get(day)||0)+1);
+  }
+  const stamp=v=>new Date(v.t+32400000).toISOString().slice(0,19).replace("T"," ");
+  return `<h2>📅 アクセス履歴</h2>
+    <div class="small">過去30日・最新500件まで（日本時間）</div>
+    <p><b>最終アクセス　${rows.length?stamp(rows[0]):"—"}</b></p>
+    <p>今日 ${days.get(accessDay(Date.now()))||0}回　／　期間内 ${days.size}日・${rows.length}回</p>
+    <details><summary>日別の回数</summary>
+    ${[...days].map(([day,n])=>`<div class="settingline"><span class="grow">${day}</span>${n}回</div>`).join("")}</details>
+    <details><summary>日時とブラウザ別の履歴</summary>
+    <div style="max-height:260px;overflow:auto">${rows.map(v=>`<div class="settingline small"><span class="grow">${stamp(v)}</span>${v.d===device?"この端末":v.d}</div>`).join("")}</div></details>
+    <p class="small">起動・再読み込み・30分以上離れてからの復帰を記録。親の利用も含みます。ブラウザごとの識別番号で、利用者本人は判別できません。</p>
+    <div class="small">このブラウザ ${device} ・ ${visitStatus}</div>`;
+}
+let hiddenSince=null;
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)hiddenSince=Date.now();
+  else{
+    if(hiddenSince!==null&&Date.now()-hiddenSince>=1800000)recordVisit();
+    else flushVisits();
+    hiddenSince=null;
+  }
+});
+window.addEventListener("online",flushVisits);
+
 function initSync(){
   return new Promise(resolve=>{
     let done=false; const fin=()=>{if(!done){done=true;resolve();}};
@@ -226,10 +303,16 @@ function initSync(){
       firebase.auth().signInAnonymously().then(()=>{
         const db=firebase.firestore();
         fbDoc=db.collection("families").doc(familyCode());
+        flushVisits();
         fbDoc.onSnapshot(snap=>{
           if(snap.metadata.hasPendingWrites){fin();return;}
           const remote=snap.exists?snap.data():null;
           if(remote){
+            visits=recentVisits(remote.accessHistory);
+            delete remote.accessHistory;
+            refreshVisits();
+          }
+          if(remote && remote.wallet!==undefined){
             const localEmpty = S.tx.length===0 && S.wallet===0 && S.savings===0;
             if(localEmpty || !S.updatedAt || remote.updatedAt>S.updatedAt){
               S=remote;
@@ -285,7 +368,7 @@ function load(){
 function save(){
   S.updatedAt=Date.now();
   localStorage.setItem(LS_KEY, JSON.stringify(S));
-  if(fbDoc){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{fbDoc.set(JSON.parse(JSON.stringify(S))).then(()=>{syncStatus="同期OK ☁️";}).catch(()=>{syncStatus="オフライン(端末内保存)";});},600);}
+  if(fbDoc){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{fbDoc.set(JSON.parse(JSON.stringify(S)),{mergeFields:Object.keys(S).filter(k=>k!=="accessHistory")}).then(()=>{syncStatus="同期OK ☁️";}).catch(()=>{syncStatus="オフライン(端末内保存)";});},600);}
 }
 function addTx(date,type,ico,memo,amt){S.tx.unshift({id:S.nextId++,date,type,ico,memo,amt,cancelled:false});if(S.tx.length>400)S.tx.length=400;}
 
@@ -844,6 +927,7 @@ function renderParent(){
   THEME_ORDER.forEach(th=>{const x=qs.themes[th];if(x.n>=3&&(!weak||x.ok/x.n<qs.themes[weak].ok/qs.themes[weak].n))weak=th;});
   app.innerHTML=`
   <h1>🔧 管理画面(親用)</h1>
+  <div class="card" id="visitBox">${visitPanel()}</div>
   <div class="card" style="${pending.length?'background:#FFF6DC;':''}">
     <h2>🛍️ 買い物チェック ${pending.length?`<span class="pill gold">${pending.length}件</span>`:""}</h2>
     <div class="small">子供が「つかった」で記録した買い物。記録時点でさいふから引かれている。OKで確定、却下で返金。</div>
@@ -990,6 +1074,7 @@ load();
 buildMarket(dayIndex(todayStr()));
 loadQuizData();
 render();
+recordVisit();
 initSync().then(()=>{processDays();render();});
 </script>
 </body>
