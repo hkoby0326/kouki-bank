@@ -743,7 +743,111 @@ window.doMove=function(dir){
 };
 
 /* ---------- かぶ ---------- */
+const archive={"MSFT":[2411,2315,2224,2328,2382,2293,2364,2535,2383,2380,2571,2429,2614,2504,2536,2250,2119,2180,2251,2413,2568,2696,2766,2813,2907,2663,2635,2830,2911,2795,2750,2734,2804,3503,3209,3400,3113,2607,2721,2734,2725,2647,2475,2636,2578,2157,1966,1891,1663,1581,1799,1984,2059,2342,2318,2443,2549,2748,2927,3034,2805,2867,2880],"AMZN":[4322,3518,3427,3236,3551,3309,4515,4270,4530,3986,4846,4715,4482,3744,3653,3521,3461,3868,2689,3083,3212,3809,4034,3946,3767,3914,3979,6133,6914,6841,7854,7991,9315,8915,9056,9264,7770,6447,7130,7863,8162,7333,7634,8081,7276,5724,4270,5128,5882,6479,7344,8052,7799,8366,8576,8119,9336,11881,13591,13452,12541,11840,12882],"IBM":[8639,8578,8466,7077,7018,6893,7753,7507,7470,7625,8298,7673,7589,7509,7717,7705,7504,7215,7270,7635,7726,8706,8695,9190,9379,8818,8944,9698,10154,10025,10540,11154,11260,11100,10090,10370,10275,10964,11087,11623,12514,11460,12374,11816,11353,9024,7965,8215,8946,9032,9509,10129,10485,10301,11634,11700,11855,11954,12579,13032,12185,12716,12555],"GOOG":[19562,18799,18051,22000,27727,29415,28776,28600,31646,37214,40491,41486,43266,36262,39000,41794,37182,41933,38660,37853,40190,47639,48481,46048,50150,44945,45816,47138,49791,52270,51000,51525,56727,70700,69300,69148,56430,47118,44047,57429,58580,52642,47375,46329,40052,35936,29296,30765,33853,33799,34806,39597,41723,42159,44305,46167,49585,53612,58300,61998,52994,52680,56019],"AAPL":[3845,4486,4167,3606,3976,3681,4265,4689,5361,5759,6782,7189,7551,6849,6272,7039,5977,5727,6796,6785,7698,8108,9166,8484,8573,8461,9291,9980,12119,12204,13176,13848,15347,18995,18222,19808,13536,12502,14350,17395,18875,16744,15895,16953,11366,10759,9267,8535,9013,8931,10512,12583,13581,14243,16339,16821,18535,18850,19991,21073,19206,20462,22302]};
+const companies={AAPL:"🍎 アップル",MSFT:"💻 マイクロソフト",AMZN:"📦 アマゾン",GOOG:"🔎 グーグル",IBM:"🖥️ IBM"};
+const japan={7974:"🎮 任天堂",7906:"🎾 ヨネックス",7203:"🚗 トヨタ",6758:"🎧 ソニーグループ",2702:"🍔 日本マクドナルドHD"};
+let board="fiction";
+function switchBoard(b){board=b;DETAIL=null;render();}
+function marketMenu(){
+ return '<div class="row" style="margin-bottom:14px">'+["fiction","us","jp"].map((k,i)=>
+ `<button class="grow ${board===k?"primary":"ghost"}" style="font-size:14px;padding:10px 4px" onclick="switchBoard('${k}')">${["架空のかぶ","米国・過去","日本・終値"][i]}</button>`).join("")+'</div>';
+}
+function prediction(){
+ const p=S.forecast,t=dayIndex(todayStr());
+ const st=STOCKS.find(x=>x.id===p?.id);
+ let result="";
+ if(st&&p.day>=0&&p.day<=t){
+   if(p.day===t)return `<div class="card">🔮 ${st.name} は「${p.up?"上がる":"下がる"}」と予想したよ。あした答えを見よう！</div>`;
+   const delta=priceOf(st.id,p.day+1)-priceOf(st.id,p.day);
+   result=`<p>${st.name} は翌日 ${delta>0?"+":""}${yen(delta)}。${!delta?"変わらなかったね":(delta>0)===p.up?"予想どおり！":"予想とちがったね。どうしてかな？"}</p>`;
+ }
+ return `<div class="card"><h2>🔮 あしたの予想</h2>${result}<p class="small">ニュースを読んで、1日1社えらぼう。お金はつかわないよ。</p>
+ <select id="pickFirm" style="width:100%;padding:10px">${STOCKS.map(s=>`<option value="${s.id}">${s.emoji} ${s.name}</option>`).join("")}</select>
+ <div class="row" style="margin-top:10px"><button class="green grow" onclick="predictMove(true)">上がる</button><button class="ghost grow" onclick="predictMove(false)">下がる</button></div></div>`;
+}
+function predictMove(up){
+ const day=dayIndex(todayStr());
+ if(S.forecast?.day===day)return;
+ S.forecast={day,up,id:document.getElementById("pickFirm").value};save();render();
+}
+function quoteForm(){
+ openModal(`<h2>日本株の終値を記録</h2><form id="closeForm">
+ <select style="width:100%;padding:8px">${Object.entries(japan).map(([id,n])=>`<option value="${id}">${id} ${n}</option>`).join("")}</select>
+ <p>取引日 <input type="date" required max="${todayStr()}" value="${todayStr()}"></p>
+ <p>終値（円） <input required type="number" step="0.01" min="0.01" max="1000000" style="width:120px"></p>
+ <p class="small">最新の取引日を入力。同じ日の修正は保有株の評価にも反映されます。</p>
+ <button class="ghost" type="button" onclick="closeModal()">戻る</button> <button class="primary">保存</button></form>`);
+ document.getElementById("closeForm").onsubmit=e=>{
+   e.preventDefault();if(!PARENT)return;
+   const [firm,date,price]=e.target.elements;
+   const id=firm.value,day=date.value,amount=Math.round(Number(price.value)*100);
+   const quotes=S.jpQuotes??={};
+   const list=quotes[id]||[];
+   if(day<list.at(-1)?.day||[0,6].includes(new Date(day).getUTCDay()))return alert("最新の平日を指定してください");
+   if(!confirm(japan[id]+" "+day+" 終値 "+amount/100+"円で保存しますか？"))return;
+   quotes[id]=[...list.filter(x=>x.day!==day),{day,amount}].slice(-90);
+   save();closeModal();render();
+ };
+}
+function marketDate(s){return /^\d{4}-\d{2}(-\d{2})?$/.test(s)?s:"—";}
+function labState(){
+ const us=board==="us",names=us?companies:japan;
+ const book=S.practice?.[board]||{cash:us?100000:1000000,positions:{},month:0,log:[]};
+ const series=id=>us?archive[id].slice(0,book.month+1):(S.jpQuotes?.[id]||[]).map(x=>x.amount);
+ const date=id=>us?new Date(Date.UTC(2005,book.month,1)).toISOString().slice(0,7):S.jpQuotes?.[id]?.at(-1)?.day;
+ const money=v=>(v<0?"−":"")+(us?"$":"¥")+(Math.abs(v)/100).toLocaleString("ja-JP",{maximumFractionDigits:2});
+ return {us,names,book,series,date,money};
+}
+function practiceTrade(id,side,expected){
+ if(!["us","jp"].includes(board))return;
+ const {book,names,series,date,money}=labState(),p=series(id).at(-1);
+ if(!p||p!==expected||![1,-1].includes(side))return;
+ const lots=book.positions[id]||[];
+ if(side===1?book.cash<p:!lots.length)return;
+ if(!confirm(names[id]+" を "+money(p)+" で1株"+(side===1?"買う":"売る")+"？（練習用）"))return;
+ book.cash-=p*side;
+ if(side===1)lots.push(p);else lots.shift();
+ book.positions[id]=lots;
+ book.log.unshift({id,side,p,day:date(id)});
+ book.log.length=Math.min(50,book.log.length);
+ (S.practice??={})[board]=book;save();render();
+}
+function nextMonth(){
+ if(board!=="us")return;
+ const {book}=labState();
+ if(book.month>=archive.AAPL.length-1||!confirm("次の月に進む？ 前の月には戻れないよ。"))return;
+ book.month++;(S.practice??={}).us=book;save();render();window.scrollTo(0,0);
+}
+function miniChart(v){
+ if(v.length<2)return '<p class="small">次の株価が入るとグラフが出るよ。</p>';
+ const lo=Math.min(...v),span=Math.max(...v)-lo;
+ return `<svg viewBox="0 0 300 55" style="width:100%;display:block" role="img" aria-label="左から右へ株価の変化"><polyline points="${v.map((x,i)=>[3+i*294/(v.length-1),span?51-47*(x-lo)/span:27].join(",")).join(" ")}" fill="none" stroke="#187873" stroke-width="3" stroke-linejoin="round"/></svg>`;
+}
+function renderPractice(){
+ const {us,names,book,series,date,money}=labState();
+ let total=book.cash;
+ const cards=Object.entries(names).map(([id,name])=>{
+   const values=series(id),p=values.at(-1),lots=book.positions[id]||[];
+   if(!Number.isSafeInteger(p)||p<=0)return `<div class="card"><b>${name}</b><p class="small">終値はまだ登録されていません。</p></div>`;
+   total+=lots.length*p;
+   const gain=lots.length*p-lots.reduce((a,b)=>a+b,0);
+   return `<div class="card"><h2>${name}</h2><b>${money(p)}</b> <span class="small">${marketDate(date(id))} ・ ${id}</span>
+   ${miniChart(values)}
+   <p>もっている株 ${lots.length}株　損益 ${money(gain)}</p>
+   <div class="row">${[1,-1].map(side=>`<button class="grow ${side===1?"green":"ghost"}" ${(side===1?book.cash<p:!lots.length)?'disabled style="opacity:.45"':""} onclick="practiceTrade('${id}',${side},${p})">${side===1?"1株買う":"1株売る"}</button>`).join("")}</div></div>`;
+ }).join("");
+ app.innerHTML=`<h1>📈 かぶ</h1>${marketMenu()}
+ <div class="card centered"><b>${us?date()+" の米国株":"日本株・親が入力した終値"}</b>
+ <div class="big-amount">${money(total)}</div>
+ <div>現金 ${money(book.cash)}　最初から ${money(total-(us?100000:1000000))}</div>
+ <p class="small">練習用のお金だよ。おこづかいは変わりません。配当・手数料・株式分割の処理はありません。</p>
+ ${us?(book.month<62?'<button class="primary" onclick="nextMonth()">次の月へ →</button>':'最後の月だよ。どの会社がどう変わったかな？'):'<div class="small">自動更新なし。会社ごとに日付を確認しよう。</div>'}</div>
+ ${cards}<div class="card"><h2>売買の記録（最新50件）</h2>${book.log.map(x=>`<p class="small">${marketDate(x.day)} ${names[x.id]} ${x.side===1?"買":"売"} 1株 ${money(x.p)}</p>`).join("")||"まだ記録がないよ"}</div>
+ ${us?'<p class="small">2005年1月〜2010年3月の月次データ。出典 <a href="https://github.com/vega/vega-datasets/blob/main/data/stocks.csv" target="_blank" rel="noopener">Vega Datasets</a></p>':""}`;
+}
+
 function renderStock(){
+  if(board!=="fiction")return renderPractice();
   if(DETAIL){renderStockDetail(DETAIL);return;}
   const t=dayIndex(todayStr());
   const sv=stockValue();
@@ -751,12 +855,15 @@ function renderStock(){
   const pl=sv-totalCost;
   app.innerHTML=`
   <h1>📈 かぶ</h1>
+  ${marketMenu()}
   <div class="card centered">
     <div class="small">もっている かぶ ぜんぶで</div>
     <div class="big-amount">${yen(sv)}</div>
     ${totalCost>0?`<div class="small">かったときより <b class="${pl>=0?'pos':'neg'}">${pl>=0?"+":""}${yen(pl)}</b></div>`:""}
   </div>
   ${renderPie()}
+  ${prediction()}
+  <button class="ghost" style="width:100%" onclick="openSpendModal()">🛍️ きょう買ったものを記録する</button>
   <h2 style="margin:16px 4px 8px;">かいしゃ いちらん</h2>
   ${STOCKS.map(st=>{
     const p=priceOf(st.id,t), py=priceOf(st.id,t-1);
@@ -1017,6 +1124,7 @@ function renderParent(){
   app.innerHTML=`
   <h1>🔧 管理画面(親用)</h1>
   <div class="card"><h2>✉️ PINの再設定</h2><button class="ghost" onclick="mailDialog(true)">メールアドレスを登録・変更</button></div>
+  <div class="card"><h2>📈 日本株の練習</h2><button class="ghost" onclick="quoteForm()">終値を入力する</button><p class="small">取引日の終値を確認して入力してください。実際の注文は行いません。</p></div>
   <div class="card" id="visitBox">${visitPanel()}</div>
   <div class="card" style="${pending.length?'background:#FFF6DC;':''}">
     <h2>🛍️ 買い物チェック ${pending.length?`<span class="pill gold">${pending.length}件</span>`:""}</h2>
