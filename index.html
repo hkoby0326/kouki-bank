@@ -1105,6 +1105,58 @@ window.checkPin=function(){
   if(document.getElementById("pinIn").value===S.pin){PARENT=true;closeModal();render();}
   else alert("PINが ちがいます");
 };
+function rewardReview(){
+  const counts=new Map(), changes=[];
+  let delta=0;
+  for(const t of [...S.tx].reverse()){
+    if(t.type!=="quiz"||t.cancelled)continue;
+    counts.set(t.date,(counts.get(t.date)||0)+1);
+  }
+  const missing=new Set(Object.keys(S.quiz.days).filter(d=>S.quiz.days[d].rewarded>(counts.get(d)||0)));
+  const oldest=S.tx.at(-1)?.date;
+  if(S.tx.length>=400&&counts.has(oldest)&&!S.quiz.days[oldest])missing.add(oldest);
+  const seen=new Map();
+  for(const t of [...S.tx].reverse()){
+    if(t.type!=="quiz"||t.cancelled||missing.has(t.date))continue;
+    const n=(seen.get(t.date)||0)+1;
+    seen.set(t.date,n);
+    const amount=n<=3?5:0;
+    if(t.amt!==amount){
+      changes.push({t,amount});
+      delta+=amount-t.amt;
+    }
+  }
+  return {changes,delta,missing:missing.size};
+}
+function rewardPanel(){
+  const {changes,delta,missing}=rewardReview();
+  const after=S.savings+delta;
+  return `<div class="card"><h2>過去のクイズ報酬を修正</h2>
+    <p class="small">取引履歴（最新400件）にある報酬を、各日の先着3回まで1問5円にします。4回目以降は取消。取消済みの取引・利息・財布は変更しません。</p>
+    ${missing?'<p>取引が不足している '+missing+'日分は対象外です。</p>':""}
+    ${changes.length?`<details><summary>変更する ${changes.length}件（差額 ${delta>0?"+":""}${yen(delta)}）</summary>
+      <div style="max-height:200px;overflow:auto">${changes.map(({t,amount})=>`<p class="small">${marketDate(t.date)}　${yen(t.amt)} → ${amount?yen(amount):"取消"}</p>`).join("")}</div></details>
+      <p>貯金　${yen(S.savings)} → <b>${yen(after)}</b></p>
+      ${after<0?"貯金が不足しています。財布から貯金へ移してから修正してください。":'<button class="primary" onclick="applyRewardReview()">差額を貯金に反映する</button>'}`:"修正対象はありません。"}</div>`;
+}
+function applyRewardReview(){
+  if(!PARENT)return;
+  const {changes,delta}=rewardReview();
+  if(!changes.length||S.savings+delta<0)return;
+  if(!confirm(changes.length+"件の報酬を修正して、貯金を"+yen(S.savings)+"から"+yen(S.savings+delta)+"に変更しますか？"))return;
+  for(const {t,amount} of changes){
+    t.originalReward=t.amt;
+    t.memo+="（修正前 "+yen(t.amt)+"）";
+    if(amount)t.amt=amount;
+    else{
+      t.cancelled=true;
+      const d=S.quiz.days[t.date];
+      if(d?.rewarded>0)d.rewarded--;
+    }
+  }
+  S.savings+=delta;
+  save();render();
+}
 function renderParent(){
   const pending=S.tx.filter(t=>t.type==="spend"&&!t.cancelled&&!t.checked);
   const qs=quizStats();
@@ -1115,6 +1167,7 @@ function renderParent(){
   <h1>🔧 管理画面(親用)</h1>
   <div class="card"><h2>✉️ PINの再設定</h2><button class="ghost" onclick="mailDialog(true)">メールアドレスを登録・変更</button></div>
   <div class="card"><h2>📈 日本株の練習</h2><button class="ghost" onclick="quoteForm()">終値を入力する</button><p class="small">取引日の終値を確認して入力してください。実際の注文は行いません。</p></div>
+  ${rewardPanel()}
   <div class="card" id="visitBox">${visitPanel()}</div>
   <div class="card" style="${pending.length?'background:#FFF6DC;':''}">
     <h2>🛍️ 買い物チェック ${pending.length?`<span class="pill gold">${pending.length}件</span>`:""}</h2>
