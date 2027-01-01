@@ -349,7 +349,7 @@ function defaultState(){
     tx:[], holdings:{}, // holdings[id]={shares,cost}
     tsumitate:{on:false, stock:"train", shares:1},
     totalInterest:0, totalDividend:0, nextId:1,
-    quiz:{box:{},days:{},log:[]}, quizRewardOn:true, quizRewardYen:10, quizRewardMax:3
+    quiz:{box:{},days:{},log:[]}, quizRewardOn:true, quizRewardYen:5, quizRewardMax:3, quizRewardVersion:2
   };
 }
 /* v1データを壊さず新フィールドだけ補う（v1.5） */
@@ -360,7 +360,12 @@ function migrate(){
   if(!S.quiz||typeof S.quiz!=="object")S.quiz={box:{},days:{},log:[]};
   if(!S.quiz.box)S.quiz.box={}; if(!S.quiz.days)S.quiz.days={}; if(!Array.isArray(S.quiz.log))S.quiz.log=[];
   if(S.quizRewardOn==null)S.quizRewardOn=true;
-  if(S.quizRewardYen==null)S.quizRewardYen=10;
+  if((S.quizRewardVersion??1)<2){
+    S.quizRewardYen=5;
+    S.quizRewardMax=3;
+    S.quizRewardVersion=2;
+  }
+  if(S.quizRewardYen==null)S.quizRewardYen=5;
   if(S.quizRewardMax==null)S.quizRewardMax=3;
 }
 function load(){
